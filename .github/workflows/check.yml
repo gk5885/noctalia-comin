@@ -1,0 +1,30 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Arch, like community-plugins' CI. The tools come from the flake's dev
+    # shell, pinned in flake.lock, through Arch's own nix package.
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install nix
+        run: |
+          pacman -Syu --noconfirm --needed nix git
+          cat >> /etc/nix/nix.conf <<'CONF'
+          experimental-features = nix-command flakes
+          accept-flake-config = true
+          # Single-user, as root, in a container without the nix daemon.
+          build-users-group =
+          sandbox = false
+          CONF
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: nix develop -c just check

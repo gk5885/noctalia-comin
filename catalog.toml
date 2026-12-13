@@ -7,8 +7,8 @@
 [[plugin]]
 id          = "gk5885/comin"
 name        = "comin"
-version     = "0.4.0"
-updated_at  = 1797193405
+version     = "0.5.0"
+updated_at  = 1797196068
 added_at    = 1797193405
 author      = "gk5885"
 license     = "MIT"

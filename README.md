@@ -71,10 +71,37 @@ programs.noctalia.settings = {
 
 ## Development
 
-`noctalia plugins lint comin` checks the manifest, and that the settings it
-declares match the ones the code reads. When a change ships, bump the
-version in both `comin/plugin.toml` and `catalog.toml`, and set the
-catalog's `updated_at` to the time of that commit.
+`just check` runs every check, as CI does:
+
+- `just lint`: `noctalia plugins lint comin`, Noctalia's own manifest check,
+  which also matches the settings the code reads against the ones it declares.
+- `just typecheck`: `luau-lsp analyze` against `noctalia.d.luau`, the plugin
+  API's type definitions from
+  [official-plugins](https://github.com/noctalia-dev/official-plugins).
+- `just test`: `lune run tests/common.test.luau`, unit tests for
+  `comin/common.luau` (state classification, commit links, timestamps, reading
+  comin's status) with a stand-in for Noctalia's API.
+- `just format-check`: `stylua --check comin tests`. `just fmt` fixes it.
+
+They need `noctalia`, `luau-lsp`, `lune`, `stylua` and `just` on `PATH`, and
+`noctalia.d.luau` in the repository root. `nix develop` provides all of it, at
+the versions pinned in `flake.lock`, and links `noctalia.d.luau` in, where
+`.vscode/settings.json` also points luau-lsp.
+
+To try a change in a running Noctalia, add the checkout as a `path` source:
+
+```sh
+noctalia msg plugins source add comin-dev path ~/path/to/noctalia-comin
+noctalia msg plugins enable gk5885/comin
+```
+
+To see a state without a deployment in it, and for screenshots without a real
+repository in them, set the plugin's `comin_path` to `dev/mock-comin`, a
+stand-in that serves `tests/fixtures/<state>.json` (invented data) as
+`comin status --json`. Pick the state with `echo pending > dev/mock-state`.
+
+When a change ships, bump the version in both `comin/plugin.toml` and
+`catalog.toml`, and set the catalog's `updated_at` to the time of that commit.
 
 ## License
 

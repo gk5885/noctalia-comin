@@ -1,23 +1,29 @@
--- Shared by widget.luau and panel.luau: reading comin's status and
--- deciding which state to show.
+--!nonstrict
+-- Shared by widget.luau and panel.luau: reading comin's status, deciding
+-- which state to show, and formatting what the panel says about it.
 
 local M = {}
 
 M.PANEL_ID = "gk5885/comin:details"
 
--- glyph, color role, words
+-- Each state's glyph and color role. Its words are the translation
+-- "state.<name>".
 M.LOOK = {
-  current = { "cloud-check", "on_surface", "Up to date" },
-  testing = { "flask", "tertiary", "Running a testing commit" },
-  reboot = { "rotate-clockwise", "tertiary", "Up to date, reboot needed" },
-  building = { "cloud-cog", "secondary", "Building a new commit" },
-  deploying = { "refresh", "secondary", "Deploying" },
-  pending = { "cloud-download", "primary", "Waiting for you to accept" },
-  suspended = { "cloud-pause", "tertiary", "Suspended" },
-  failed = { "cloud-x", "error", "Failed" },
-  retrying = { "cloud-x", "error", "Failed, retrying" },
-  unknown = { "help-circle", "error", "comin is not answering" },
+  current = { "cloud-check", "on_surface" },
+  testing = { "flask", "tertiary" },
+  reboot = { "rotate-clockwise", "tertiary" },
+  building = { "cloud-cog", "secondary" },
+  deploying = { "refresh", "secondary" },
+  pending = { "cloud-download", "primary" },
+  suspended = { "cloud-pause", "tertiary" },
+  failed = { "cloud-x", "error" },
+  retrying = { "cloud-x", "error" },
+  unknown = { "help-circle", "error" },
 }
+
+function M.words(state)
+  return noctalia.tr(`state.{state}`)
+end
 
 -- A string setting, or its fallback when unset or blank.
 function M.setting(key, fallback)
@@ -57,11 +63,7 @@ function M.gitOf(gen)
 end
 
 function M.describe(git)
-  return M.short(git.selected_commit_id)
-    .. "  "
-    .. (git.selected_remote_name or "?")
-    .. "/"
-    .. (git.selected_branch_name or "?")
+  return `{M.short(git.selected_commit_id)}  {git.selected_remote_name or "?"}/{git.selected_branch_name or "?"}`
 end
 
 -- The web address of a git remote: http(s) remotes as they are, ssh and
@@ -98,7 +100,7 @@ function M.webBase(remoteUrl)
 
   path = string.gsub(path, "/+$", "")
   path = string.gsub(path, "%.git$", "")
-  return scheme .. "://" .. host .. "/" .. path
+  return `{scheme}://{host}/{path}`
 end
 
 -- The web page for a generation's commit, or nil. The web_url setting,
@@ -117,7 +119,55 @@ function M.commitUrl(git)
   if not base then
     return nil
   end
-  return base .. "/commit/" .. git.selected_commit_id
+  return `{base}/commit/{git.selected_commit_id}`
+end
+
+-- Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's
+-- days_from_civil), so a UTC timestamp converts without os.time, which
+-- reads its argument as local time.
+local function daysFromCivil(y, m, d)
+  if m <= 2 then
+    y -= 1
+  end
+  local era = (if y >= 0 then y else y - 399) // 400
+  local yoe = y - era * 400
+  local mp = (m + 9) % 12
+  local doy = (153 * mp + 2) // 5 + d - 1
+  local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+  return era * 146097 + doe - 719468
+end
+
+-- Unix time of comin's "2026-11-27T18:49:03.47Z", or nil if it isn't one.
+function M.parseTime(stamp)
+  local y, mo, d, h, mi, s = string.match(stamp or "", "^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+  if not y then
+    return nil
+  end
+  -- The pattern only matches digits, so every tonumber succeeds.
+  local n = function(x): number
+    return tonumber(x) :: number
+  end
+  return daysFromCivil(n(y), n(mo), n(d)) * 86400 + n(h) * 3600 + n(mi) * 60 + n(s)
+end
+
+-- How long ago a comin timestamp was, in words. now is a Unix time.
+function M.ago(stamp, now)
+  if not stamp or stamp == "" then
+    return noctalia.tr("time.never")
+  end
+  local t = M.parseTime(stamp)
+  if not t then
+    return stamp
+  end
+  local delta = math.max(0, now - t)
+  if delta < 60 then
+    return noctalia.tr("time.just_now")
+  elseif delta < 3600 then
+    return noctalia.trp("time.minutes_ago", delta // 60)
+  elseif delta < 86400 then
+    return noctalia.trp("time.hours_ago", delta // 3600)
+  end
+  return noctalia.trp("time.days_ago", delta // 86400)
 end
 
 -- Pick one state, most urgent first.
@@ -169,15 +219,50 @@ function M.failure(s)
 end
 
 -- cb(status) on success, cb(nil, why) when comin can't be read.
+-- Why a command failed, in words, and never empty: the first line of its
+-- stderr, or failing that what its exit says. A program that isn't there
+-- exits 127 with nothing on stderr.
+function M.reason(result, program)
+  -- comin_path is often a full nix store path; the name is enough.
+  program = string.match(program or "", "[^/]*$")
+  if result.timedOut then
+    return noctalia.tr("command.timed_out", { command = program })
+  end
+  local line = M.firstLine(result.stderr)
+  if line ~= "" then
+    return line
+  end
+  if result.exitCode == 127 then
+    return noctalia.tr("command.not_found", { command = program })
+  end
+  return noctalia.tr("command.exit", { command = program, code = result.exitCode })
+end
+
+-- noctalia.runAsync, except that cb runs even when the command can't
+-- start (noctalia caps how many run at once): with a result saying so.
+function M.run(argv, cb, timeoutMs)
+  if not noctalia.runAsync(argv, cb, timeoutMs) then
+    cb({
+      exitCode = -1,
+      stdout = "",
+      stderr = noctalia.tr("command.not_started", { command = argv[1] }),
+      timedOut = false,
+      stdoutTruncated = false,
+      stderrTruncated = false,
+    })
+  end
+end
+
 function M.fetchStatus(cb)
-  noctalia.runAsync({ M.comin(), "status", "--json" }, function(result)
+  local argv = { M.comin(), "status", "--json" }
+  M.run(argv, function(result)
     if result.exitCode ~= 0 then
-      cb(nil, M.firstLine(result.stderr))
+      cb(nil, M.reason(result, argv[1]))
       return
     end
     local s = noctalia.json.decode(result.stdout)
     if type(s) ~= "table" then
-      cb(nil, "unreadable status")
+      cb(nil, noctalia.tr("status.unreadable"))
       return
     end
     cb(s)

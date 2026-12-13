@@ -1,0 +1,28 @@
+#!/bin/sh
+# A stand-in for comin, for seeing the plugin in every state without a
+# deployment in that state, and for screenshots without anyone's real
+# repository in them. Point the plugin's comin_path setting at this file.
+#
+# It answers the two commands the plugin runs: `status --json`, with one of
+# tests/fixtures/<state>.json, and `confirmation accept`, which does nothing.
+# Choose the state by writing its name to dev/mock-state, e.g.
+#
+#   echo pending > dev/mock-state
+#
+# With no dev/mock-state, the state is "current".
+set -eu
+
+dev=$(dirname "$(readlink -f "$0")")
+
+case "$*" in
+"status --json")
+  state=$(cat "$dev/mock-state" 2>/dev/null || echo current)
+  fetched_at=$(date -u -d '2 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+  sed "s/@FETCHED_AT@/$fetched_at/" "$dev/../tests/fixtures/$state.json"
+  ;;
+"confirmation accept") ;;
+*)
+  echo "mock-comin: not mocked: $*" >&2
+  exit 1
+  ;;
+esac

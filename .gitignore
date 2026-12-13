@@ -1,0 +1,6 @@
+# The plugin API's type definitions, linked in by `nix develop` (see flake.nix).
+noctalia.d.luau
+result
+
+# dev/mock-comin's state.
+dev/mock-state

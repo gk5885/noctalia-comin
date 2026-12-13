@@ -1,28 +1,87 @@
 {
+  "command": {
+    "exit": "{command} exited with status {code}",
+    "not_found": "{command} not found",
+    "not_started": "{command} could not be started",
+    "timed_out": "{command} timed out"
+  },
+  "panel": {
+    "accept": "Accept and deploy {commit}",
+    "accept_failed": "Accept failed: {error}",
+    "accepting": "Accepting…",
+    "attempt_failed": "Attempt {failed} failed: {error}\nNow on attempt {current}.",
+    "checked": "Checked {when}",
+    "earlier_attempt_failed": "An earlier attempt failed: {error}",
+    "fetch_failed": "Fetch failed: {error}",
+    "next": "Next",
+    "no_status": "No status yet.",
+    "open_commit": "Open in the browser",
+    "reboot": "Reboot now",
+    "reboot_confirm": "Click again to reboot",
+    "reboot_failed": "Reboot failed: {error}",
+    "reboot_needed": "Reboot needed",
+    "rebooting": "Rebooting…",
+    "remote": "Remote",
+    "running": "Running",
+    "see_status": "Run \"comin status\" for details."
+  },
   "settings": {
-    "refresh_seconds": {
-      "label": "Refresh interval",
-      "description": "Seconds between reads of comin's status, on the bar and in the open panel."
-    },
-    "web_url": {
-      "label": "Repository web address",
-      "description": "Where commit links point, e.g. https://github.com/me/nixos. Leave empty to work it out from the git remote comin fetches from."
+    "comin_path": {
+      "description": "The comin executable, by name on PATH or as a full path.",
+      "label": "comin command"
     },
     "logo_font": {
-      "label": "Logo font",
-      "description": "Path to a Nerd Fonts symbols font (SymbolsNerdFont-Regular.ttf). When set, the bar shows the NixOS logo colored by state instead of a per-state glyph."
+      "description": "Path to a Nerd Fonts symbols font (SymbolsNerdFont-Regular.ttf). When set, the bar shows the NixOS logo colored by state instead of a per-state glyph.",
+      "label": "Logo font"
     },
-    "comin_path": {
-      "label": "comin command",
-      "description": "The comin executable, by name on PATH or as a full path."
+    "refresh_seconds": {
+      "description": "Seconds between reads of comin's status, on the bar and in the open panel.",
+      "label": "Refresh interval"
     },
     "systemctl_path": {
-      "label": "systemctl command",
-      "description": "The systemctl executable the Reboot button runs, by name on PATH or as a full path."
+      "description": "The systemctl executable the Reboot button runs, by name on PATH or as a full path.",
+      "label": "systemctl command"
+    },
+    "web_url": {
+      "description": "Where commit links point, e.g. https://github.com/me/nixos. Leave empty to work it out from the git remote comin fetches from.",
+      "label": "Repository web address"
     },
     "xdg_open_path": {
-      "label": "xdg-open command",
-      "description": "The program that opens commit links in the browser, by name on PATH or as a full path."
+      "description": "The program that opens commit links in the browser, by name on PATH or as a full path.",
+      "label": "xdg-open command"
     }
-  }
+  },
+  "state": {
+    "building": "Building a new commit",
+    "current": "Up to date",
+    "deploying": "Deploying",
+    "failed": "Failed",
+    "pending": "Waiting for you to accept",
+    "reboot": "Up to date, reboot needed",
+    "retrying": "Failed, retrying",
+    "suspended": "Suspended",
+    "testing": "Running a testing commit",
+    "unknown": "comin is not answering",
+    "unknown_because": "comin is not answering: {reason}"
+  },
+  "status": {
+    "unreadable": "unreadable status"
+  },
+  "time": {
+    "days_ago": {
+      "one": "{count} day ago",
+      "other": "{count} days ago"
+    },
+    "hours_ago": {
+      "one": "{count} hour ago",
+      "other": "{count} hours ago"
+    },
+    "just_now": "just now",
+    "minutes_ago": {
+      "one": "{count} min ago",
+      "other": "{count} min ago"
+    },
+    "never": "never"
+  },
+  "title": "comin"
 }

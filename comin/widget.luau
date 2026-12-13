@@ -1,3 +1,4 @@
+--!nonstrict
 -- Bar widget for comin: where this machine's deploys stand, as a glyph
 -- colored by state. Click for the details panel (panel.luau).
 --
@@ -10,36 +11,38 @@ local comin = require("./common.luau")
 -- NixOS logo (U+F313) as text, so it takes palette colors like a glyph
 -- would. Without it, it shows the per-state Tabler glyphs.
 local LOGO = utf8.char(0xF313)
+local font = nil
 local fontPath = comin.setting("logo_font", nil)
-local font = fontPath and noctalia.loadFont(fontPath)
--- Pixels to lower the logo by: centered on its ink it sits a touch above
--- the Tabler glyphs beside it. A spacer of twice that height above it in a
--- centered column does the shifting. Tuned by eye at scale 1.25: 0 sat
--- high, 1 sat low.
-local NUDGE = 0.5
+if fontPath then
+  local err
+  font, err = noctalia.loadFont(fontPath)
+  if font then
+    barWidget.setFont(font, "inkCentered")
+  else
+    noctalia.log(`logo_font {fontPath}: {err}; showing glyphs instead`)
+  end
+end
 
 local function show(state, tooltip)
   local look = comin.LOOK[state]
   if font then
-    barWidget.render(ui.column({ align = "center", tooltip = tooltip }, {
-      ui.box({ width = 1, height = 2 * NUDGE }),
-      ui.label({ text = LOGO, fontFamily = font, fontSize = 15, baseline = "inkCentered", color = look[2] }),
-    }))
+    barWidget.setText(LOGO)
+    barWidget.setColor(look[2])
   else
     barWidget.setGlyph(look[1])
     barWidget.setGlyphColor(look[2])
     barWidget.setText("")
-    barWidget.setTooltip(tooltip)
   end
+  barWidget.setTooltip(tooltip)
 end
 
 local function refresh()
   comin.fetchStatus(function(s, why)
     if s then
       local state = comin.classify(s)
-      show(state, comin.LOOK[state][3])
+      show(state, comin.words(state))
     else
-      show("unknown", comin.LOOK.unknown[3] .. ": " .. (why or "?"))
+      show("unknown", noctalia.tr("state.unknown_because", { reason = why }))
     end
   end)
 end

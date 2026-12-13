@@ -1,3 +1,4 @@
+--!nonstrict
 -- Details panel for the comin bar widget: what's running, what's next,
 -- when each remote was last checked, and what went wrong if anything did.
 -- Refreshes every few seconds while open. Clicking a commit opens it on
@@ -9,12 +10,19 @@
 -- to confirm.
 
 local comin = require("./common.luau")
-local LOOK, short, firstLine, gitOf, describe, classify, failure =
-  comin.LOOK, comin.short, comin.firstLine, comin.gitOf, comin.describe, comin.classify, comin.failure
+local short, firstLine, gitOf, describe, classify, failure =
+  comin.short, comin.firstLine, comin.gitOf, comin.describe, comin.classify, comin.failure
 
 local REBOOT_ARM_SECONDS = 5
+-- For accept and reboot: the longest noctalia allows, since either may wait
+-- on a polkit prompt. noctalia kills a command at its timeout (5 s unless
+-- given).
+local ACTION_TIMEOUT_MS = 60000
 
 local status, why = nil, nil
+-- Whether status was read since the panel opened. Until it is, the panel
+-- shows what it last saw, but won't accept a deploy on the strength of it.
+local fresh = false
 local accepting = false
 -- Seconds left to confirm a reboot; 0 when not armed.
 local rebootArmed = 0
@@ -22,43 +30,6 @@ local rebooting = false
 -- Defined at the bottom; declared here so the accept button can reach them.
 local render, refresh
 local ticks = 0
-
--- "2026-11-27T18:49:03.47Z" -> "3 min ago", or the raw time if the
--- runtime has no os.time.
-local function ago(stamp)
-  if not stamp or stamp == "" then
-    return "never"
-  end
-  local y, mo, d, h, mi, sec = string.match(stamp, "^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-  if not y then
-    return stamp
-  end
-  local ok, delta = pcall(function()
-    -- os.time reads a table as local time; correct by this zone's offset.
-    local now = os.time()
-    local offset = os.time(os.date("!*t", now)) - now
-    local t = os.time({
-      year = tonumber(y),
-      month = tonumber(mo),
-      day = tonumber(d),
-      hour = tonumber(h),
-      min = tonumber(mi),
-      sec = tonumber(sec),
-    }) - offset
-    return now - t
-  end)
-  if not ok then
-    return string.format("%s:%s UTC", h, mi)
-  end
-  if delta < 60 then
-    return "just now"
-  elseif delta < 3600 then
-    return string.format("%d min ago", delta // 60)
-  elseif delta < 86400 then
-    return string.format("%d h ago", delta // 3600)
-  end
-  return string.format("%d days ago", delta // 86400)
-end
 
 local function heading(text)
   return ui.label({ text = text, fontSize = 11, fontWeight = "bold", color = "on_surface_variant" })
@@ -74,7 +45,7 @@ local function commit(git)
       variant = "ghost",
       controlSize = "sm",
       contentAlign = "start",
-      tooltip = "Open in the browser",
+      tooltip = noctalia.tr("panel.open_commit"),
       onClick = function()
         noctalia.runAsync({ comin.setting("xdg_open_path", "xdg-open"), url })
         panel.close()
@@ -99,20 +70,26 @@ end
 -- build in the last few seconds.
 local function acceptButton(git)
   return ui.button({
-    text = accepting and "Accepting…" or ("Accept and deploy " .. short(git.selected_commit_id)),
+    text = if accepting
+      then noctalia.tr("panel.accepting")
+      else noctalia.tr("panel.accept", { commit = short(git.selected_commit_id) }),
     glyph = "cloud-download",
     variant = "primary",
-    enabled = not accepting,
+    enabled = fresh and not accepting,
     onClick = function()
       accepting = true
       render()
-      noctalia.runAsync({ comin.comin(), "confirmation", "accept" }, function(result)
+      local argv = { comin.comin(), "confirmation", "accept" }
+      comin.run(argv, function(result)
         accepting = false
         if result.exitCode ~= 0 then
-          noctalia.notifyError("comin", "Accept failed: " .. firstLine(result.stderr))
+          noctalia.notifyError(
+            noctalia.tr("title"),
+            noctalia.tr("panel.accept_failed", { error = comin.reason(result, argv[1]) })
+          )
         end
         refresh()
-      end)
+      end, ACTION_TIMEOUT_MS)
     end,
   })
 end
@@ -121,16 +98,16 @@ end
 -- lets the active session reboot; with other sessions open, polkit asks
 -- (through noctalia's agent).
 local function rebootButton()
-  local text = "Reboot now"
+  local text = noctalia.tr("panel.reboot")
   if rebooting then
-    text = "Rebooting…"
+    text = noctalia.tr("panel.rebooting")
   elseif rebootArmed > 0 then
-    text = "Click again to reboot"
+    text = noctalia.tr("panel.reboot_confirm")
   end
   return ui.button({
     text = text,
     glyph = "rotate-clockwise",
-    variant = rebootArmed > 0 and "destructive" or "secondary",
+    variant = if rebootArmed > 0 then "destructive" else "secondary",
     enabled = not rebooting,
     onClick = function()
       if rebootArmed == 0 then
@@ -141,20 +118,24 @@ local function rebootButton()
       rebootArmed = 0
       rebooting = true
       render()
-      noctalia.runAsync({ comin.setting("systemctl_path", "systemctl"), "reboot" }, function(result)
+      local argv = { comin.setting("systemctl_path", "systemctl"), "reboot" }
+      comin.run(argv, function(result)
         rebooting = false
         if result.exitCode ~= 0 then
-          noctalia.notifyError("comin", "Reboot failed: " .. firstLine(result.stderr))
+          noctalia.notifyError(
+            noctalia.tr("title"),
+            noctalia.tr("panel.reboot_failed", { error = comin.reason(result, argv[1]) })
+          )
         end
         render()
-      end)
+      end, ACTION_TIMEOUT_MS)
     end,
   })
 end
 
 local function body()
   if not status then
-    return { ui.label({ text = why or "No status yet.", color = "on_surface_variant", maxLines = 4 }) }
+    return { ui.label({ text = why or noctalia.tr("panel.no_status"), color = "on_surface_variant", maxLines = 4 }) }
   end
 
   local state = classify(status)
@@ -164,21 +145,31 @@ local function body()
   local items = {}
 
   if running.selected_commit_id then
-    table.insert(items, heading("RUNNING"))
+    table.insert(items, heading(noctalia.tr("panel.running")))
     table.insert(items, commit(running))
   end
   if upcoming.selected_commit_id and upcoming.selected_commit_id ~= running.selected_commit_id then
-    table.insert(items, heading("NEXT"))
+    table.insert(items, heading(noctalia.tr("panel.next")))
     table.insert(items, commit(upcoming))
   end
 
-  local remotes = (((status.fetcher or {}).git_repository_status or {}).remotes) or {}
+  local remotes = ((status.fetcher or {}).git_repository_status or {}).remotes or {}
   for _, r in remotes do
-    table.insert(items, heading(string.upper(r.name or "remote")))
+    -- The remote's name, as configured in comin.
+    table.insert(items, heading(r.name or noctalia.tr("panel.remote")))
     if r.fetch_error_msg and r.fetch_error_msg ~= "" then
-      table.insert(items, note("alert-triangle", "error", "Fetch failed: " .. firstLine(r.fetch_error_msg)))
+      table.insert(
+        items,
+        note("alert-triangle", "error", noctalia.tr("panel.fetch_failed", { error = firstLine(r.fetch_error_msg) }))
+      )
     else
-      table.insert(items, ui.label({ text = "Checked " .. ago(r.fetched_at), color = "on_surface_variant" }))
+      table.insert(
+        items,
+        ui.label({
+          text = noctalia.tr("panel.checked", { when = comin.ago(r.fetched_at, os.time()) }),
+          color = "on_surface_variant",
+        })
+      )
     end
   end
 
@@ -188,14 +179,15 @@ local function body()
   end
   if state == "failed" then
     table.insert(items, ui.separator({}))
-    table.insert(items, note("alert-triangle", "error", failure(status) or "See `comin status`."))
+    table.insert(items, note("alert-triangle", "error", failure(status) or noctalia.tr("panel.see_status")))
   end
   if state == "retrying" then
     -- attempt_number counts builds only; an evaluation retry leaves it be.
     local attempt = gen.attempt_number or 0
-    local text = "An earlier attempt failed: " .. (failure(status) or "?")
+    local err = failure(status) or "?"
+    local text = noctalia.tr("panel.earlier_attempt_failed", { error = err })
     if attempt > 1 then
-      text = string.format("Attempt %d failed: %s\nNow on attempt %d.", attempt - 1, failure(status) or "?", attempt)
+      text = noctalia.tr("panel.attempt_failed", { failed = attempt - 1, error = err, current = attempt })
     end
     table.insert(items, ui.separator({}))
     table.insert(items, note("alert-triangle", "error", text))
@@ -203,7 +195,7 @@ local function body()
   if status.need_to_reboot then
     table.insert(items, ui.separator({}))
     if state ~= "reboot" then
-      table.insert(items, note("rotate-clockwise", "tertiary", "Reboot needed"))
+      table.insert(items, note("rotate-clockwise", "tertiary", noctalia.tr("panel.reboot_needed")))
     end
     table.insert(items, rebootButton())
   end
@@ -211,24 +203,24 @@ local function body()
 end
 
 function render()
-  local state = status and classify(status) or "unknown"
-  local look = LOOK[state]
+  local state = if status then classify(status) else "unknown"
+  local look = comin.LOOK[state]
   local children = {
     ui.row({ gap = 10, align = "center" }, {
       ui.glyph({ name = look[1], size = 22, color = look[2] }),
-      ui.label({ text = look[3], fontSize = 15, fontWeight = "bold", color = look[2], flexGrow = 1 }),
+      ui.label({ text = comin.words(state), fontSize = 15, fontWeight = "bold", color = look[2], flexGrow = 1 }),
     }),
     ui.separator({}),
   }
-  for _, item in body() do
-    table.insert(children, item)
-  end
+  -- Scrolls when there's more than the panel's max_height: many remotes,
+  -- or a long error.
+  table.insert(children, ui.scroll({ gap = 8, flexGrow = 1 }, body()))
   panel.render(ui.column({ gap = 8, padding = 4 }, children))
 end
 
 function refresh()
   comin.fetchStatus(function(s, w)
-    status, why = s, w
+    status, why, fresh = s, w, true
     render()
   end)
 end
@@ -236,6 +228,7 @@ end
 function onOpen()
   ticks = 0
   rebootArmed = 0
+  fresh = false
   render()
   refresh()
   panel.setWantsSecondTicks(true)

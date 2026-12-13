@@ -1,6 +1,6 @@
 id           = "gk5885/comin"
 name         = "comin"
-version      = "0.4.0"
+version      = "0.5.0"
 plugin_api   = 42
 author       = "gk5885"
 license      = "MIT"
@@ -27,7 +27,8 @@ default         = ""
 
 [[setting]]
 key             = "logo_font"
-type            = "string"
+type            = "file"
+extensions      = [".ttf", ".otf"]
 label_key       = "settings.logo_font.label"
 description_key = "settings.logo_font.description"
 default         = ""
