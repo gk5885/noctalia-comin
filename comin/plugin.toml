@@ -1,0 +1,71 @@
+id           = "gk5885/comin"
+name         = "comin"
+version      = "0.4.0"
+plugin_api   = 42
+author       = "gk5885"
+license      = "MIT"
+icon         = "cloud"
+description  = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed or retrying."
+tags         = ["bar", "panel", "nixos", "system", "indicator"]
+dependencies = ["comin", "systemctl", "xdg-open"]
+
+[[setting]]
+key             = "refresh_seconds"
+type            = "int"
+label_key       = "settings.refresh_seconds.label"
+description_key = "settings.refresh_seconds.description"
+default         = 5
+min             = 1
+max             = 60
+
+[[setting]]
+key             = "web_url"
+type            = "string"
+label_key       = "settings.web_url.label"
+description_key = "settings.web_url.description"
+default         = ""
+
+[[setting]]
+key             = "logo_font"
+type            = "string"
+label_key       = "settings.logo_font.label"
+description_key = "settings.logo_font.description"
+default         = ""
+
+[[setting]]
+key             = "comin_path"
+type            = "string"
+label_key       = "settings.comin_path.label"
+description_key = "settings.comin_path.description"
+default         = "comin"
+advanced        = true
+
+[[setting]]
+key             = "systemctl_path"
+type            = "string"
+label_key       = "settings.systemctl_path.label"
+description_key = "settings.systemctl_path.description"
+default         = "systemctl"
+advanced        = true
+
+[[setting]]
+key             = "xdg_open_path"
+type            = "string"
+label_key       = "settings.xdg_open_path.label"
+description_key = "settings.xdg_open_path.description"
+default         = "xdg-open"
+advanced        = true
+
+[[widget]]
+id    = "status"
+entry = "widget.luau"
+
+[[panel]]
+id                       = "details"
+entry                    = "panel.luau"
+width                    = 380
+height                   = "content"
+max_height               = 480
+placement                = "attached"
+open_near_click          = true
+dismiss_on_outside_click = true

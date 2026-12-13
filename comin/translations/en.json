@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "refresh_seconds": {
+      "label": "Refresh interval",
+      "description": "Seconds between reads of comin's status, on the bar and in the open panel."
+    },
+    "web_url": {
+      "label": "Repository web address",
+      "description": "Where commit links point, e.g. https://github.com/me/nixos. Leave empty to work it out from the git remote comin fetches from."
+    },
+    "logo_font": {
+      "label": "Logo font",
+      "description": "Path to a Nerd Fonts symbols font (SymbolsNerdFont-Regular.ttf). When set, the bar shows the NixOS logo colored by state instead of a per-state glyph."
+    },
+    "comin_path": {
+      "label": "comin command",
+      "description": "The comin executable, by name on PATH or as a full path."
+    },
+    "systemctl_path": {
+      "label": "systemctl command",
+      "description": "The systemctl executable the Reboot button runs, by name on PATH or as a full path."
+    },
+    "xdg_open_path": {
+      "label": "xdg-open command",
+      "description": "The program that opens commit links in the browser, by name on PATH or as a full path."
+    }
+  }
+}

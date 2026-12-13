@@ -1,0 +1,18 @@
+# Noctalia plugin catalog for this git source: one [[plugin]] row per
+# plugin directory. Noctalia reads it to list what the source offers; each
+# plugin's own plugin.toml stays authoritative. Keep a row's version, and
+# updated_at (the Unix time of the commit that shipped it), in step with
+# that plugin.toml.
+
+[[plugin]]
+id          = "gk5885/comin"
+name        = "comin"
+version     = "0.4.0"
+updated_at  = 1797193405
+added_at    = 1797193405
+author      = "gk5885"
+license     = "MIT"
+icon        = "cloud"
+description = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed or retrying."
+plugin_api  = 42
+tags        = ["bar", "panel", "nixos", "system", "indicator"]
