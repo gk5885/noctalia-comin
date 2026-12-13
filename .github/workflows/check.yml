@@ -19,6 +19,9 @@ jobs:
       - name: Install nix
         run: |
           pacman -Syu --noconfirm --needed nix git
+          # The checkout belongs to the runner's user, not the container's
+          # root, and nix's git library won't open it otherwise.
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
           cat >> /etc/nix/nix.conf <<'CONF'
           experimental-features = nix-command flakes
           accept-flake-config = true
