@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     env:
+      # Root's, as nix insists; GitHub's /github/home belongs to another user.
+      HOME: /root
       USER: root
     steps:
       # What install-nix-action expects of its host. Not Arch's own nix
