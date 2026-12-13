@@ -12,22 +12,19 @@ permissions:
 jobs:
   check:
     # Arch, like community-plugins' CI. The tools come from the flake's dev
-    # shell, pinned in flake.lock, through Arch's own nix package.
+    # shell, pinned in flake.lock.
     runs-on: ubuntu-latest
     container: archlinux:latest
+    env:
+      USER: root
     steps:
-      - name: Install nix
-        run: |
-          pacman -Syu --noconfirm --needed nix git
-          # The checkout belongs to the runner's user, not the container's
-          # root, and nix's git library won't open it otherwise.
-          git config --system --add safe.directory "$GITHUB_WORKSPACE"
-          cat >> /etc/nix/nix.conf <<'CONF'
-          experimental-features = nix-command flakes
-          accept-flake-config = true
-          # Single-user, as root, in a container without the nix daemon.
-          build-users-group =
-          sandbox = false
-          CONF
+      # What install-nix-action expects of its host. Not Arch's own nix
+      # package: its 2.36 stalls downloading from the binary cache in a
+      # container.
+      - run: pacman -Syu --noconfirm --needed git sudo xz
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: nix develop -c just check
+      # The checkout belongs to the runner's user, not the container's root,
+      # and nix's git library won't open it otherwise.
+      - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      - run: nix develop --accept-flake-config -c just check
