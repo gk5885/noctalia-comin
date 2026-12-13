@@ -92,14 +92,9 @@ All settings are plugin-level: open the gear on the plugin's row in
 | `xdg_open_path` | `string` | `xdg-open` | The program that opens commit links, by name on `PATH` or as a full path. |
 
 On NixOS, executables named by full path keep working even when Noctalia's
-`PATH` doesn't include them. For example, with home-manager:
-
-```nix
-programs.noctalia.settings.plugin_settings."gk5885/comin" = {
-  comin_path = lib.getExe osConfig.services.comin.package;
-  logo_font = "${pkgs.nerd-fonts.symbols-only}/share/fonts/truetype/NerdFonts/Symbols/SymbolsNerdFont-Regular.ttf";
-};
-```
+`PATH` doesn't include them. The Home Manager module in this plugin's
+[repository](https://github.com/gk5885/noctalia-comin#with-nix) sets them
+for you.
 
 ## Notes
 

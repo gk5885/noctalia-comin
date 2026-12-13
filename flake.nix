@@ -1,7 +1,8 @@
 {
-  # For working on the plugin, not for installing it: the plugin is plain
-  # files (see README.md). `nix develop` has the tools the justfile runs.
-  description = "Development shell for the comin Noctalia plugin";
+  # homeModules.default installs the plugin with its dependencies wired up
+  # (see README.md); packages.default is the plugin itself. `nix develop`
+  # has the tools the justfile runs.
+  description = "comin plugin for Noctalia: deploy state on the bar";
 
   # noctalia's binary cache, so its linter doesn't have to be compiled.
   nixConfig = {
@@ -42,6 +43,10 @@
       definitions = "${official-plugins}/noctalia.d.luau";
     in
     {
+      homeModules.default = ./nix/home-module.nix;
+
+      packages = forEachSystem (pkgs: _: { default = pkgs.callPackage ./nix/package.nix { }; });
+
       devShells = forEachSystem (
         pkgs: system: {
           default = pkgs.mkShell {

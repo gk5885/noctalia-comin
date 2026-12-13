@@ -1,6 +1,6 @@
 id           = "gk5885/comin"
 name         = "comin"
-version      = "0.5.0"
+version      = "0.5.1"
 plugin_api   = 42
 author       = "gk5885"
 license      = "MIT"
