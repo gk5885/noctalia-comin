@@ -56,6 +56,7 @@
     "current": "Up to date",
     "deploying": "Deploying",
     "failed": "Failed",
+    "fetch_failing": "Fetch failing",
     "pending": "Waiting for you to accept",
     "reboot": "Up to date, reboot needed",
     "retrying": "Failed, retrying",

@@ -18,6 +18,7 @@ M.LOOK = {
   suspended = { "cloud-pause", "tertiary" },
   failed = { "cloud-x", "error" },
   retrying = { "cloud-x", "error" },
+  fetch_failing = { "cloud-off", "error" },
   unknown = { "help-circle", "error" },
 }
 
@@ -170,12 +171,39 @@ function M.ago(stamp, now)
   return noctalia.trp("time.days_ago", delta // 86400)
 end
 
+function M.remotes(s)
+  return ((s.fetcher or {}).git_repository_status or {}).remotes or {}
+end
+
+function M.fetchError(r)
+  local e = r.fetch_error_msg
+  return if e and e ~= "" then e else nil
+end
+
+local function waiting(c)
+  c = c or {}
+  return type(c.submitted) == "string" and c.submitted ~= "" and c.submitted ~= c.confirmed
+end
+
+function M.awaitingAccept(s)
+  return waiting(s.deploy_confirmer)
+end
+
+-- Accept and deploy names the generation the panel shows, gen, but comin
+-- accepts whatever waits, a waiting build before a waiting deployment. So
+-- it is offered only when the two agree. A failing fetch masks the pending
+-- state, and another remote can still bring the builder a newer one.
+function M.offersAccept(s, state, gen)
+  return (state == "pending" or state == "fetch_failing")
+    and M.awaitingAccept(s)
+    and gen.uuid == s.deploy_confirmer.submitted
+    and not waiting(s.build_confirmer)
+end
+
 -- Pick one state, most urgent first.
 function M.classify(s)
   local b, d = s.builder or {}, s.deployer or {}
   local gen, dpl = b.generation or {}, d.deployment or {}
-  local dc = s.deploy_confirmer or {}
-
   if s.is_suspended then
     return "suspended"
   end
@@ -188,7 +216,13 @@ function M.classify(s)
   if (b.is_evaluating or b.is_building) and ((gen.eval_err or "") ~= "" or (gen.build_err or "") ~= "") then
     return "retrying"
   end
-  if dc.submitted and dc.submitted ~= "" and dc.submitted ~= dc.confirmed then
+  -- A failing fetch can leave a stale deployment looking up to date.
+  for _, r in M.remotes(s) do
+    if M.fetchError(r) then
+      return "fetch_failing"
+    end
+  end
+  if M.awaitingAccept(s) then
     return "pending"
   end
   if d.is_deploying then
