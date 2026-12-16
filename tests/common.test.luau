@@ -142,6 +142,76 @@ test("classify: a build running with an earlier error is retrying", function()
   eq(comin.classify(status({ builder = e })), "retrying", "evaluation")
 end)
 
+test("classify: a failing fetch, below failures and retries", function()
+  local remotes = function(...)
+    local list = {}
+    for _, err in { ... } do
+      table.insert(list, { name = "origin", fetch_error_msg = err })
+    end
+    return { git_repository_status = { remotes = list } }
+  end
+  eq(comin.classify(status({ fetcher = remotes("ssh: unable to authenticate") })), "fetch_failing")
+  eq(comin.classify(status({ fetcher = remotes("", "timeout") })), "fetch_failing", "any remote")
+  eq(comin.classify(status({ fetcher = remotes("") })), "current", "no error")
+  eq(
+    comin.classify(status({
+      fetcher = remotes("timeout"),
+      builder = { is_building = true, generation = { build_err = "boom" } },
+    })),
+    "retrying",
+    "retrying outranks"
+  )
+  eq(
+    comin.classify(status({
+      fetcher = remotes("timeout"),
+      deployer = { deployment = { status = "failed" } },
+    })),
+    "failed",
+    "failure outranks"
+  )
+  eq(
+    comin.classify(status({
+      fetcher = remotes("timeout"),
+      deploy_confirmer = { submitted = "g1", confirmed = "" },
+    })),
+    "fetch_failing",
+    "outranks pending"
+  )
+end)
+
+test("offersAccept", function()
+  local function check(state, uuid, buildConfirmer)
+    local s = status({
+      deploy_confirmer = { submitted = "g1", confirmed = "" },
+      build_confirmer = buildConfirmer,
+    })
+    return comin.offersAccept(s, state, { uuid = uuid })
+  end
+  eq(check("pending", "g1"), true, "pending, waiting generation shown")
+  eq(check("fetch_failing", "g1"), true, "fetch failing, waiting generation shown")
+  eq(check("current", "g1"), false, "other states")
+  eq(check("pending", "g2"), false, "pending, newer generation shown")
+  eq(check("fetch_failing", "g2"), false, "fetch failing, newer generation shown")
+  eq(check("pending", "g1", { submitted = "g2", confirmed = "" }), false, "a build waits for confirmation")
+  eq(comin.offersAccept(status({}), "fetch_failing", {}), false, "nothing waiting")
+end)
+
+test("awaitingAccept and fetchError", function()
+  eq(comin.awaitingAccept(status({ deploy_confirmer = { submitted = "g1", confirmed = "" } })), true)
+  eq(comin.awaitingAccept(status({ deploy_confirmer = { submitted = "g1", confirmed = "g1" } })), false, "confirmed")
+  eq(comin.awaitingAccept(status({ deploy_confirmer = { submitted = "" } })), false, "nothing submitted")
+  eq(comin.awaitingAccept({}), false, "no confirmer")
+  eq(
+    comin.awaitingAccept(status({ deploy_confirmer = { submitted = false, confirmed = "" } })),
+    false,
+    "submitted false"
+  )
+  eq(comin.fetchError({ fetch_error_msg = "timeout" }), "timeout")
+  eq(comin.fetchError({ fetch_error_msg = "" }), nil, "blank")
+  eq(comin.fetchError({}), nil, "missing")
+  eq(#comin.remotes({}), 0, "no fetcher")
+end)
+
 test("classify: a submitted, unconfirmed generation is pending", function()
   eq(comin.classify(status({ deploy_confirmer = { submitted = "g1", confirmed = "" } })), "pending")
   eq(comin.classify(status({ deploy_confirmer = { submitted = "g1", confirmed = "g1" } })), "current", "confirmed")
@@ -174,7 +244,19 @@ end)
 
 test("every state has a look", function()
   for _, state in
-    { "current", "testing", "reboot", "building", "deploying", "pending", "suspended", "failed", "retrying", "unknown" }
+    {
+      "current",
+      "testing",
+      "reboot",
+      "building",
+      "deploying",
+      "pending",
+      "suspended",
+      "failed",
+      "retrying",
+      "fetch_failing",
+      "unknown",
+    }
   do
     local look = comin.LOOK[state]
     assert(look and type(look[1]) == "string" and type(look[2]) == "string", `no look for {state}`)
@@ -194,7 +276,7 @@ test("classify: every fixture is the state it is named for", function()
       eq(comin.classify(s), state, file)
     end
   end
-  eq(seen, 9, "fixtures")
+  eq(seen, 10, "fixtures")
 end)
 
 -- failure ----------------------------------------------------------------------

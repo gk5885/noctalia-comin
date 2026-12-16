@@ -1,11 +1,11 @@
 id           = "gk5885/comin"
 name         = "comin"
-version      = "0.5.1"
+version      = "0.6.0"
 plugin_api   = 42
 author       = "gk5885"
 license      = "MIT"
 icon         = "cloud"
-description  = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed or retrying."
+description  = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed, retrying or unable to fetch."
 tags         = ["bar", "panel", "nixos", "system", "indicator"]
 dependencies = ["comin", "systemctl", "xdg-open"]
 

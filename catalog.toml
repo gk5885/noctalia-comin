@@ -7,12 +7,12 @@
 [[plugin]]
 id          = "gk5885/comin"
 name        = "comin"
-version     = "0.5.1"
-updated_at  = 1797201756
+version     = "0.6.0"
+updated_at  = 1797440582
 added_at    = 1797193405
 author      = "gk5885"
 license     = "MIT"
 icon        = "cloud"
-description = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed or retrying."
+description = "This machine's comin deploy state: up to date, building, waiting for accept, deploying, failed, retrying or unable to fetch."
 plugin_api  = 42
 tags        = ["bar", "panel", "nixos", "system", "indicator"]

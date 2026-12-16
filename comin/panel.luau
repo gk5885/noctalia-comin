@@ -133,12 +133,11 @@ local function rebootButton()
   })
 end
 
-local function body()
+local function body(state)
   if not status then
     return { ui.label({ text = why or noctalia.tr("panel.no_status"), color = "on_surface_variant", maxLines = 4 }) }
   end
 
-  local state = classify(status)
   local gen = (status.builder or {}).generation or {}
   local dpl = (status.deployer or {}).deployment or {}
   local running, upcoming = gitOf(dpl.generation), gitOf(gen)
@@ -153,14 +152,14 @@ local function body()
     table.insert(items, commit(upcoming))
   end
 
-  local remotes = ((status.fetcher or {}).git_repository_status or {}).remotes or {}
-  for _, r in remotes do
+  for _, r in comin.remotes(status) do
     -- The remote's name, as configured in comin.
     table.insert(items, heading(r.name or noctalia.tr("panel.remote")))
-    if r.fetch_error_msg and r.fetch_error_msg ~= "" then
+    local err = comin.fetchError(r)
+    if err then
       table.insert(
         items,
-        note("alert-triangle", "error", noctalia.tr("panel.fetch_failed", { error = firstLine(r.fetch_error_msg) }))
+        note("alert-triangle", "error", noctalia.tr("panel.fetch_failed", { error = firstLine(err) }))
       )
     else
       table.insert(
@@ -173,7 +172,7 @@ local function body()
     end
   end
 
-  if state == "pending" then
+  if comin.offersAccept(status, state, gen) then
     table.insert(items, ui.separator({}))
     table.insert(items, acceptButton(upcoming))
   end
@@ -214,7 +213,7 @@ function render()
   }
   -- Scrolls when there's more than the panel's max_height: many remotes,
   -- or a long error.
-  table.insert(children, ui.scroll({ gap = 8, flexGrow = 1 }, body()))
+  table.insert(children, ui.scroll({ gap = 8, flexGrow = 1 }, body(state)))
   panel.render(ui.column({ gap = 8, padding = 4 }, children))
 end
 

@@ -34,6 +34,7 @@ state, the most urgent first:
 | Suspended | `comin suspend` is in effect |
 | Failed | The last evaluation, build, or deployment failed |
 | Failed, retrying | comin is retrying a build that failed |
+| Fetch failing | A remote's last fetch failed |
 | Waiting for you to accept | A built generation waits for confirmation |
 | Deploying | comin is switching to a new generation |
 | Building a new commit | comin is evaluating or building a newer commit |
@@ -65,9 +66,12 @@ remote as https on the same host. Set **Repository web address** when that
 guess is wrong.
 
 While a generation waits for confirmation, **Accept and deploy** runs
-`comin confirmation accept`. comin accepts whatever is waiting when the command
-runs, which is what the panel shows unless a newer build replaced it in the
-last few seconds. When a deploy changed the kernel or initrd, **Reboot now**
+`comin confirmation accept`. In either the waiting or the fetch-failing
+state, the panel offers it only when the generation it shows is the one
+waiting to deploy and no build waits for confirmation, as of its last status
+check. comin accepts whatever is waiting when the command runs, a waiting
+build first: if a newer build started waiting since that check, the click
+approves it, for building and deploying. When a deploy changed the kernel or initrd, **Reboot now**
 runs `systemctl reboot`. It ends your session, so it asks for a second click
 within five seconds.
 
