@@ -135,11 +135,62 @@ test("classify: failures", function()
   eq(comin.classify(status({ builder = { generation = { build_status = "failed" } } })), "failed", "build")
 end)
 
+test("classify: a newer generation supersedes a failed deployment", function()
+  local failed = { deployment = { status = "failed", error_msg = "boom", generation = { uuid = "g1" } } }
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g1" } })),
+    "pending",
+    "waiting for accept"
+  )
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g2" } })),
+    "current",
+    "accepted, not yet deploying"
+  )
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g1", confirmed = "g1" } })),
+    "failed",
+    "the failed generation itself"
+  )
+  eq(comin.classify(status({ deployer = failed })), "failed", "nothing submitted")
+  eq(
+    comin.classify(status({
+      deployer = failed,
+      deploy_confirmer = { submitted = "g2", confirmed = "" },
+      builder = { generation = { build_status = "failed", build_err = "bad" } },
+    })),
+    "failed",
+    "a failed build still fails"
+  )
+end)
+
+test("supersededFailure and failure", function()
+  local failed = { deployment = { status = "failed", error_msg = "boom", generation = { uuid = "g1" } } }
+  local newer = status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g1" } })
+  eq(comin.supersededFailure(newer), failed.deployment, "superseded")
+  eq(comin.failure(newer), nil, "a superseded error is not the failure")
+  local same = status({ deployer = failed, deploy_confirmer = { submitted = "g1", confirmed = "g1" } })
+  eq(comin.supersededFailure(same), nil, "not superseded")
+  eq(comin.failure(same), "boom", "the failure")
+  local ok = status({ deploy_confirmer = { submitted = "g2", confirmed = "" } })
+  eq(comin.supersededFailure(ok), nil, "no failure")
+end)
+
 test("classify: a build running with an earlier error is retrying", function()
-  local b = { is_building = true, generation = { build_err = "boom" } }
+  local b = { is_building = true, generation = { build_status = "building", build_err = "boom" } }
   eq(comin.classify(status({ builder = b })), "retrying")
-  local e = { is_evaluating = true, generation = { eval_err = "bad attr" } }
+  local e = { is_evaluating = true, generation = { eval_status = "evaluating", eval_err = "bad attr" } }
   eq(comin.classify(status({ builder = e })), "retrying", "evaluation")
+end)
+
+test("classify: a cancelled build while a new commit evaluates is building", function()
+  -- A new commit cancels the build in flight; until its evaluation ends,
+  -- comin reports the replaced generation, cancelled, with its error.
+  local b = {
+    is_evaluating = true,
+    generation = { eval_status = "evaluated", build_status = "canceled", build_err = "context canceled" },
+  }
+  eq(comin.classify(status({ builder = b })), "building")
 end)
 
 test("classify: a failing fetch, below failures and retries", function()
@@ -156,7 +207,7 @@ test("classify: a failing fetch, below failures and retries", function()
   eq(
     comin.classify(status({
       fetcher = remotes("timeout"),
-      builder = { is_building = true, generation = { build_err = "boom" } },
+      builder = { is_building = true, generation = { build_status = "building", build_err = "boom" } },
     })),
     "retrying",
     "retrying outranks"
@@ -240,6 +291,46 @@ test("classify: reboot needed, then testing", function()
   local testing = { deployment = { generation = { source = { git = { selected_branch_is_testing = true } } } } }
   eq(comin.classify(status({ deployer = testing })), "testing")
   eq(comin.classify(status({ deployer = testing, need_to_reboot = true })), "reboot", "reboot outranks testing")
+end)
+
+test("running", function()
+  local function git(commit)
+    return { source = { git = { selected_commit_id = commit } } }
+  end
+  local failed = { deployment = { status = "failed", generation = git("bad") } }
+  local store = {
+    deployment_switched = "d1",
+    deployments = {
+      { uuid = "d2", status = "failed", generation = git("bad") },
+      { uuid = "d1", status = "done", generation = git("good") },
+    },
+  }
+  local function commit(s)
+    return comin.gitOf(comin.running(s)).selected_commit_id
+  end
+  eq(commit(status({ deployer = failed, store = store })), "good", "the store's switched deployment")
+  eq(commit(status({ deployer = failed })), nil, "failed, no store")
+  eq(commit(status({ deployer = { deployment = { status = "done", generation = git("ok") } } })), "ok", "no store")
+  eq(
+    commit(status({
+      deployer = { deployment = { status = "done", generation = git("ok") } },
+      store = { deployment_switched = "gone", deployments = {} },
+    })),
+    "ok",
+    "switched deployment not in the store"
+  )
+end)
+
+test("classify: testing goes by the running generation", function()
+  local function git(testing)
+    return { source = { git = { selected_branch_is_testing = testing } } }
+  end
+  local s = status({
+    deployer = { deployment = { status = "failed", generation = git(false) } },
+    deploy_confirmer = { submitted = "g2", confirmed = "g2" },
+    store = { deployment_switched = "d1", deployments = { { uuid = "d1", generation = git(true) } } },
+  })
+  eq(comin.classify(s), "testing")
 end)
 
 test("every state has a look", function()

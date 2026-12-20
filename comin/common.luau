@@ -63,6 +63,27 @@ function M.gitOf(gen)
   return (gen and gen.source and gen.source.git) or {}
 end
 
+-- The generation this machine runs, or nil when that is unknown. The
+-- deployer reports the last deployment, which may have failed, so ask
+-- comin's store which deployment the system last switched to. Without a
+-- store (older comin), the last deployment is it, unless it failed.
+function M.running(s)
+  local store = s.store or {}
+  local switched = store.deployment_switched
+  if type(switched) == "string" and switched ~= "" then
+    for _, d in store.deployments or {} do
+      if d.uuid == switched then
+        return d.generation
+      end
+    end
+  end
+  local dpl = (s.deployer or {}).deployment or {}
+  if dpl.status ~= "failed" then
+    return dpl.generation
+  end
+  return nil
+end
+
 function M.describe(git)
   return `{M.short(git.selected_commit_id)}  {git.selected_remote_name or "?"}/{git.selected_branch_name or "?"}`
 end
@@ -200,6 +221,26 @@ function M.offersAccept(s, state, gen)
     and not waiting(s.build_confirmer)
 end
 
+-- Whether a generation other than the last deployment's has been submitted
+-- for deployment since, confirmed yet or not.
+function M.supersedes(s)
+  local submitted = (s.deploy_confirmer or {}).submitted
+  local dpl = (s.deployer or {}).deployment or {}
+  return type(submitted) == "string" and submitted ~= "" and submitted ~= (dpl.generation or {}).uuid
+end
+
+-- The last deployment, when it failed but a newer generation has been
+-- submitted since. That failure no longer says what comes next, and as the
+-- state it would hide the Accept button for the generation that fixes it,
+-- so the panel shows it as a note instead. nil otherwise.
+function M.supersededFailure(s)
+  local dpl = (s.deployer or {}).deployment or {}
+  if dpl.status == "failed" and M.supersedes(s) then
+    return dpl
+  end
+  return nil
+end
+
 -- Pick one state, most urgent first.
 function M.classify(s)
   local b, d = s.builder or {}, s.deployer or {}
@@ -207,13 +248,20 @@ function M.classify(s)
   if s.is_suspended then
     return "suspended"
   end
-  if dpl.status == "failed" or gen.eval_status == "failed" or gen.build_status == "failed" then
+  local deployFailed = dpl.status == "failed" and not M.supersedes(s)
+  if deployFailed or gen.eval_status == "failed" or gen.build_status == "failed" then
     return "failed"
   end
   -- comin retries a failed build forever, flipping it back to "building"
   -- after 30 seconds. Its error stays until a build succeeds, so an error
-  -- on a running build means an earlier attempt failed.
-  if (b.is_evaluating or b.is_building) and ((gen.eval_err or "") ~= "" or (gen.build_err or "") ~= "") then
+  -- on a generation that is evaluating or building again means an earlier
+  -- attempt failed. Ask the generation, not the builder: while a new commit
+  -- evaluates, comin still reports the generation it replaced, which a
+  -- cancelled build leaves "canceled" with an error.
+  if
+    (gen.eval_status == "evaluating" and (gen.eval_err or "") ~= "")
+    or (gen.build_status == "building" and (gen.build_err or "") ~= "")
+  then
     return "retrying"
   end
   -- A failing fetch can leave a stale deployment looking up to date.
@@ -234,7 +282,7 @@ function M.classify(s)
   if s.need_to_reboot then
     return "reboot"
   end
-  if M.gitOf(dpl.generation).selected_branch_is_testing then
+  if M.gitOf(M.running(s)).selected_branch_is_testing then
     return "testing"
   end
   return "current"
@@ -244,7 +292,8 @@ end
 function M.failure(s)
   local gen = (s.builder or {}).generation or {}
   local dpl = (s.deployer or {}).deployment or {}
-  for _, e in { dpl.error_msg, gen.eval_err, gen.build_err } do
+  local deployErr = if M.supersedes(s) then nil else dpl.error_msg
+  for _, e in { deployErr, gen.eval_err, gen.build_err } do
     if e and e ~= "" then
       return e
     end
