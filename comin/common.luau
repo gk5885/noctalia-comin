@@ -212,8 +212,14 @@ function M.classify(s)
   end
   -- comin retries a failed build forever, flipping it back to "building"
   -- after 30 seconds. Its error stays until a build succeeds, so an error
-  -- on a running build means an earlier attempt failed.
-  if (b.is_evaluating or b.is_building) and ((gen.eval_err or "") ~= "" or (gen.build_err or "") ~= "") then
+  -- on a generation that is evaluating or building again means an earlier
+  -- attempt failed. Ask the generation, not the builder: while a new commit
+  -- evaluates, comin still reports the generation it replaced, which a
+  -- cancelled build leaves "canceled" with an error.
+  if
+    (gen.eval_status == "evaluating" and (gen.eval_err or "") ~= "")
+    or (gen.build_status == "building" and (gen.build_err or "") ~= "")
+  then
     return "retrying"
   end
   -- A failing fetch can leave a stale deployment looking up to date.

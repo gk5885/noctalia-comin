@@ -136,10 +136,20 @@ test("classify: failures", function()
 end)
 
 test("classify: a build running with an earlier error is retrying", function()
-  local b = { is_building = true, generation = { build_err = "boom" } }
+  local b = { is_building = true, generation = { build_status = "building", build_err = "boom" } }
   eq(comin.classify(status({ builder = b })), "retrying")
-  local e = { is_evaluating = true, generation = { eval_err = "bad attr" } }
+  local e = { is_evaluating = true, generation = { eval_status = "evaluating", eval_err = "bad attr" } }
   eq(comin.classify(status({ builder = e })), "retrying", "evaluation")
+end)
+
+test("classify: a cancelled build while a new commit evaluates is building", function()
+  -- A new commit cancels the build in flight; until its evaluation ends,
+  -- comin reports the replaced generation, cancelled, with its error.
+  local b = {
+    is_evaluating = true,
+    generation = { eval_status = "evaluated", build_status = "canceled", build_err = "context canceled" },
+  }
+  eq(comin.classify(status({ builder = b })), "building")
 end)
 
 test("classify: a failing fetch, below failures and retries", function()
@@ -156,7 +166,7 @@ test("classify: a failing fetch, below failures and retries", function()
   eq(
     comin.classify(status({
       fetcher = remotes("timeout"),
-      builder = { is_building = true, generation = { build_err = "boom" } },
+      builder = { is_building = true, generation = { build_status = "building", build_err = "boom" } },
     })),
     "retrying",
     "retrying outranks"
