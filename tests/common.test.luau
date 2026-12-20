@@ -293,6 +293,46 @@ test("classify: reboot needed, then testing", function()
   eq(comin.classify(status({ deployer = testing, need_to_reboot = true })), "reboot", "reboot outranks testing")
 end)
 
+test("running", function()
+  local function git(commit)
+    return { source = { git = { selected_commit_id = commit } } }
+  end
+  local failed = { deployment = { status = "failed", generation = git("bad") } }
+  local store = {
+    deployment_switched = "d1",
+    deployments = {
+      { uuid = "d2", status = "failed", generation = git("bad") },
+      { uuid = "d1", status = "done", generation = git("good") },
+    },
+  }
+  local function commit(s)
+    return comin.gitOf(comin.running(s)).selected_commit_id
+  end
+  eq(commit(status({ deployer = failed, store = store })), "good", "the store's switched deployment")
+  eq(commit(status({ deployer = failed })), nil, "failed, no store")
+  eq(commit(status({ deployer = { deployment = { status = "done", generation = git("ok") } } })), "ok", "no store")
+  eq(
+    commit(status({
+      deployer = { deployment = { status = "done", generation = git("ok") } },
+      store = { deployment_switched = "gone", deployments = {} },
+    })),
+    "ok",
+    "switched deployment not in the store"
+  )
+end)
+
+test("classify: testing goes by the running generation", function()
+  local function git(testing)
+    return { source = { git = { selected_branch_is_testing = testing } } }
+  end
+  local s = status({
+    deployer = { deployment = { status = "failed", generation = git(false) } },
+    deploy_confirmer = { submitted = "g2", confirmed = "g2" },
+    store = { deployment_switched = "d1", deployments = { { uuid = "d1", generation = git(true) } } },
+  })
+  eq(comin.classify(s), "testing")
+end)
+
 test("every state has a look", function()
   for _, state in
     {

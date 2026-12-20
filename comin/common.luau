@@ -63,6 +63,27 @@ function M.gitOf(gen)
   return (gen and gen.source and gen.source.git) or {}
 end
 
+-- The generation this machine runs, or nil when that is unknown. The
+-- deployer reports the last deployment, which may have failed, so ask
+-- comin's store which deployment the system last switched to. Without a
+-- store (older comin), the last deployment is it, unless it failed.
+function M.running(s)
+  local store = s.store or {}
+  local switched = store.deployment_switched
+  if type(switched) == "string" and switched ~= "" then
+    for _, d in store.deployments or {} do
+      if d.uuid == switched then
+        return d.generation
+      end
+    end
+  end
+  local dpl = (s.deployer or {}).deployment or {}
+  if dpl.status ~= "failed" then
+    return dpl.generation
+  end
+  return nil
+end
+
 function M.describe(git)
   return `{M.short(git.selected_commit_id)}  {git.selected_remote_name or "?"}/{git.selected_branch_name or "?"}`
 end
@@ -261,7 +282,7 @@ function M.classify(s)
   if s.need_to_reboot then
     return "reboot"
   end
-  if M.gitOf(dpl.generation).selected_branch_is_testing then
+  if M.gitOf(M.running(s)).selected_branch_is_testing then
     return "testing"
   end
   return "current"

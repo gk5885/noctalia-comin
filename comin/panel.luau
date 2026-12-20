@@ -139,8 +139,7 @@ local function body(state)
   end
 
   local gen = (status.builder or {}).generation or {}
-  local dpl = (status.deployer or {}).deployment or {}
-  local running, upcoming = gitOf(dpl.generation), gitOf(gen)
+  local running, upcoming = gitOf(comin.running(status)), gitOf(gen)
   local items = {}
 
   if running.selected_commit_id then
