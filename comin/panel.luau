@@ -180,6 +180,22 @@ local function body(state)
     table.insert(items, ui.separator({}))
     table.insert(items, note("alert-triangle", "error", failure(status) or noctalia.tr("panel.see_status")))
   end
+  local old = comin.supersededFailure(status)
+  if old and state ~= "failed" then
+    local err = old.error_msg
+    table.insert(items, ui.separator({}))
+    table.insert(
+      items,
+      note(
+        "alert-triangle",
+        "on_surface_variant",
+        noctalia.tr("panel.earlier_deploy_failed", {
+          commit = short(gitOf(old.generation).selected_commit_id),
+          error = if err and err ~= "" then err else noctalia.tr("panel.see_status"),
+        })
+      )
+    )
+  end
   if state == "retrying" then
     -- attempt_number counts builds only; an evaluation retry leaves it be.
     local attempt = gen.attempt_number or 0

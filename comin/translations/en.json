@@ -12,6 +12,7 @@
     "attempt_failed": "Attempt {failed} failed: {error}\nNow on attempt {current}.",
     "checked": "Checked {when}",
     "earlier_attempt_failed": "An earlier attempt failed: {error}",
+    "earlier_deploy_failed": "Deploying {commit} failed: {error}",
     "fetch_failed": "Fetch failed: {error}",
     "next": "Next",
     "no_status": "No status yet.",

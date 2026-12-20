@@ -200,6 +200,26 @@ function M.offersAccept(s, state, gen)
     and not waiting(s.build_confirmer)
 end
 
+-- Whether a generation other than the last deployment's has been submitted
+-- for deployment since, confirmed yet or not.
+function M.supersedes(s)
+  local submitted = (s.deploy_confirmer or {}).submitted
+  local dpl = (s.deployer or {}).deployment or {}
+  return type(submitted) == "string" and submitted ~= "" and submitted ~= (dpl.generation or {}).uuid
+end
+
+-- The last deployment, when it failed but a newer generation has been
+-- submitted since. That failure no longer says what comes next, and as the
+-- state it would hide the Accept button for the generation that fixes it,
+-- so the panel shows it as a note instead. nil otherwise.
+function M.supersededFailure(s)
+  local dpl = (s.deployer or {}).deployment or {}
+  if dpl.status == "failed" and M.supersedes(s) then
+    return dpl
+  end
+  return nil
+end
+
 -- Pick one state, most urgent first.
 function M.classify(s)
   local b, d = s.builder or {}, s.deployer or {}
@@ -207,7 +227,8 @@ function M.classify(s)
   if s.is_suspended then
     return "suspended"
   end
-  if dpl.status == "failed" or gen.eval_status == "failed" or gen.build_status == "failed" then
+  local deployFailed = dpl.status == "failed" and not M.supersedes(s)
+  if deployFailed or gen.eval_status == "failed" or gen.build_status == "failed" then
     return "failed"
   end
   -- comin retries a failed build forever, flipping it back to "building"
@@ -250,7 +271,8 @@ end
 function M.failure(s)
   local gen = (s.builder or {}).generation or {}
   local dpl = (s.deployer or {}).deployment or {}
-  for _, e in { dpl.error_msg, gen.eval_err, gen.build_err } do
+  local deployErr = if M.supersedes(s) then nil else dpl.error_msg
+  for _, e in { deployErr, gen.eval_err, gen.build_err } do
     if e and e ~= "" then
       return e
     end

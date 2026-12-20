@@ -135,6 +135,47 @@ test("classify: failures", function()
   eq(comin.classify(status({ builder = { generation = { build_status = "failed" } } })), "failed", "build")
 end)
 
+test("classify: a newer generation supersedes a failed deployment", function()
+  local failed = { deployment = { status = "failed", error_msg = "boom", generation = { uuid = "g1" } } }
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g1" } })),
+    "pending",
+    "waiting for accept"
+  )
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g2" } })),
+    "current",
+    "accepted, not yet deploying"
+  )
+  eq(
+    comin.classify(status({ deployer = failed, deploy_confirmer = { submitted = "g1", confirmed = "g1" } })),
+    "failed",
+    "the failed generation itself"
+  )
+  eq(comin.classify(status({ deployer = failed })), "failed", "nothing submitted")
+  eq(
+    comin.classify(status({
+      deployer = failed,
+      deploy_confirmer = { submitted = "g2", confirmed = "" },
+      builder = { generation = { build_status = "failed", build_err = "bad" } },
+    })),
+    "failed",
+    "a failed build still fails"
+  )
+end)
+
+test("supersededFailure and failure", function()
+  local failed = { deployment = { status = "failed", error_msg = "boom", generation = { uuid = "g1" } } }
+  local newer = status({ deployer = failed, deploy_confirmer = { submitted = "g2", confirmed = "g1" } })
+  eq(comin.supersededFailure(newer), failed.deployment, "superseded")
+  eq(comin.failure(newer), nil, "a superseded error is not the failure")
+  local same = status({ deployer = failed, deploy_confirmer = { submitted = "g1", confirmed = "g1" } })
+  eq(comin.supersededFailure(same), nil, "not superseded")
+  eq(comin.failure(same), "boom", "the failure")
+  local ok = status({ deploy_confirmer = { submitted = "g2", confirmed = "" } })
+  eq(comin.supersededFailure(ok), nil, "no failure")
+end)
+
 test("classify: a build running with an earlier error is retrying", function()
   local b = { is_building = true, generation = { build_status = "building", build_err = "boom" } }
   eq(comin.classify(status({ builder = b })), "retrying")

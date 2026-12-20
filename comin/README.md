@@ -32,7 +32,7 @@ state, the most urgent first:
 | State | Meaning |
 | --- | --- |
 | Suspended | `comin suspend` is in effect |
-| Failed | The last evaluation, build, or deployment failed |
+| Failed | The last evaluation, build, or deployment failed, and no newer generation was submitted to deploy since |
 | Failed, retrying | comin is retrying a build that failed |
 | Fetch failing | A remote's last fetch failed |
 | Waiting for you to accept | A built generation waits for confirmation |
@@ -58,7 +58,9 @@ The panel shows:
 - One heading per git remote, with when it was last fetched or why the fetch
   failed.
 - The error behind a failed evaluation, build, or deployment, and which attempt
-  comin is on when it retries.
+  comin is on when it retries. A failed deployment that a newer generation has
+  replaced shows as a note under the new state, such as Waiting for you to
+  accept.
 
 Click a commit to open it in the browser. The link points at the web page of
 the remote comin fetched it from: an http(s) remote as it is, an ssh or `git://`
